@@ -97,7 +97,7 @@ const int = (v: unknown, min: number, max: number) => {
 /** ⚠️ להתאים: הכלים לקריאה. רק השדות שהסוכן צריך, ובמודל חינמי בלי שום פרט מזהה. */
 const READ_TOOLS: Record<string, ReadTool> = {
   clients_to_follow_up: {
-    description: "לקוחות פעילות שלא היה איתן קשר 14 ימים או יותר. לכל אחת: מזהה, סטטוס, ימים מאז הקשר האחרון.",
+    description: "לקוחות פעילות שלא היה איתן קשר 14 ימים או יותר. לכל אחת: מזהה, מצב, ימים מאז הקשר האחרון.",
     args: "{}",
     run: async (db, _args, seen) => {
       const since = new Date(Date.now() - 14 * 86_400_000).toISOString();
