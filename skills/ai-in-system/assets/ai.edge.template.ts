@@ -1,7 +1,7 @@
 // יעד: supabase/functions/_shared/ai.ts
 //
 // שכבת ה-AI של המערכת: קריאה אחת למודל, בכל שירות שמדבר בצורה של OpenAI (chat/completions).
-// כך אותו קוד עובד עם OpenRouter (חינמי או בתשלום), עם Gemini של גוגל, ועם OpenAI. מחליפים שירות
+// כך אותו קוד עובד עם OpenRouter (חינמי או בתשלום) ועם Gemini של גוגל. מחליפים שירות
 // או מודל בסודות של Supabase, בלי לשנות קוד ובלי להעלות מחדש.
 //
 // שלושה סודות (מהסקיל ai-in-system, שלב 2):
@@ -33,25 +33,34 @@ export type AiFailure = "key" | "credit" | "limit" | "busy" | "bad_answer" | "ot
 
 export type AiResult = { ok: true; text: string } | { ok: false; kind: AiFailure; detail: string };
 
-/** ⚠️ להתאים: שם המערכת והכתובת בייצור. OpenRouter מציג אותם ברשימת השימוש שלך (רשות). */
-const APP_TITLE = "<שם המערכת>";
+/** ⚠️ להתאים: שם המערכת באנגלית, והכתובת בייצור. OpenRouter מציג אותם ברשימת השימוש שלך (רשות).
+ *  השם רק באותיות לטיניות: כותרת של בקשת HTTP לא מקבלת עברית, ועם עברית כל קריאה הייתה נכשלת. */
+const APP_TITLE = "<System name in English>";
 const APP_URL = "https://<הכתובת בייצור>";
 
-export async function chat(cfg: AiConfig, messages: ChatMessage[], maxTokens = 1200): Promise<AiResult> {
+const isAsciiHeader = (v: string) => /^[\x20-\x7E]+$/.test(v) && !v.includes("<");
+
+export async function chat(cfg: AiConfig, messages: ChatMessage[], timeoutMs = 60_000): Promise<AiResult> {
   try {
     const headers: Record<string, string> = {
       Authorization: `Bearer ${cfg.apiKey}`,
       "Content-Type": "application/json",
     };
-    if (cfg.baseUrl.includes("openrouter.ai")) {
-      headers["HTTP-Referer"] = APP_URL;
-      headers["X-Title"] = APP_TITLE;
+    const openrouter = cfg.baseUrl.includes("openrouter.ai");
+    if (openrouter) {
+      if (isAsciiHeader(APP_URL)) headers["HTTP-Referer"] = APP_URL;
+      if (isAsciiHeader(APP_TITLE)) {
+        headers["X-OpenRouter-Title"] = APP_TITLE;
+        headers["X-Title"] = APP_TITLE;
+      }
     }
+    // תקרת אורך לתשובה רק ב-OpenRouter. ב-Gemini, מודל שחושב לפני שהוא עונה היה יכול לגמור את התקרה
+    // על המחשבה, ולהחזיר תשובה ריקה.
     const res = await fetch(`${cfg.baseUrl}/chat/completions`, {
       method: "POST",
       headers,
-      body: JSON.stringify({ model: cfg.model, messages, temperature: 0.2, max_tokens: maxTokens }),
-      signal: AbortSignal.timeout(60_000),
+      body: JSON.stringify({ model: cfg.model, messages, temperature: 0.2, ...(openrouter ? { max_tokens: 1500 } : {}) }),
+      signal: AbortSignal.timeout(Math.max(1_000, timeoutMs)),
     });
     const body = await res.text().catch(() => "");
     if (!res.ok) {

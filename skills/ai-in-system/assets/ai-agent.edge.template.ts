@@ -33,8 +33,11 @@ const ALLOWED_ORIGINS = ["https://<הכתובת בייצור>", "http://localhos
 const MAX_STEPS = 4;
 /** כמה הצעות בהרצה אחת, לכל היותר. */
 const MAX_PROPOSALS = 5;
-/** כמה הרצות למשתמשת ב-24 שעות. שומר על המגבלה של השירות, ועל הקרדיט. */
+/** כמה הרצות שהצליחו, למשתמשת, ב-24 שעות. שומר על המגבלה של השירות, ועל הקרדיט.
+ *  הרצה שנכשלה לא נספרת, כדי שבדיקות של מודל לא ינעלו אותה עד מחר. */
 const MAX_RUNS_PER_DAY = 20;
+/** זמן כולל להרצה אחת. השרת של Supabase מנתק בקשה אחרי 150 שניות. */
+const RUN_DEADLINE_MS = 120_000;
 /** אורך הטקסט מהמסך, ואורך התשובה של כל כלי שנשלחת למודל. */
 const MAX_INPUT_CHARS = 2000;
 const MAX_TOOL_CHARS = 6000;
@@ -268,6 +271,7 @@ Deno.serve(async (req) => {
       .from("ai_runs")
       .select("id", { count: "exact", head: true })
       .eq("created_by", userId)
+      .eq("status", "done")
       .gte("created_at", new Date(Date.now() - 86_400_000).toISOString());
     if (countError) throw countError;
     if ((count ?? 0) >= MAX_RUNS_PER_DAY) return fail(429, "הסוכן רץ הרבה פעמים היום. אפשר שוב מחר.");
@@ -282,8 +286,11 @@ Deno.serve(async (req) => {
     ];
     let final: Args | null = null;
     let repairs = 0;
+    const deadline = Date.now() + RUN_DEADLINE_MS;
     for (let call = 0; call < MAX_STEPS + 3 && !final; call++) {
-      const r = await chat(cfg, messages);
+      const left = deadline - Date.now();
+      if (left < 5_000) break;
+      const r = await chat(cfg, messages, Math.min(60_000, left));
       if (!r.ok) {
         await logFunctionError({ source: FUNCTION_NAME, error: new Error(`ai ${r.kind}: ${r.detail}`), userId, context: { task: taskName, model, steps } });
         await saveFailedRun(`ai ${r.kind}`);
@@ -309,9 +316,10 @@ Deno.serve(async (req) => {
       }
     }
     if (!final) {
-      await logFunctionError({ source: FUNCTION_NAME, error: new Error("ai bad_answer: no final JSON"), level: "warning", userId, context: { task: taskName, model, steps } });
-      await saveFailedRun("ai bad_answer");
-      return fail(502, failureMessage("bad_answer"));
+      const late = Date.now() >= deadline - 5_000;
+      await logFunctionError({ source: FUNCTION_NAME, error: new Error(late ? "ai busy: run deadline" : "ai bad_answer: no final JSON"), level: "warning", userId, context: { task: taskName, model, steps } });
+      await saveFailedRun(late ? "ai busy" : "ai bad_answer");
+      return fail(502, failureMessage(late ? "busy" : "bad_answer"));
     }
 
     // 4. ההצעות נבדקות
