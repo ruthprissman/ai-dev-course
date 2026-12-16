@@ -1,6 +1,8 @@
 // יעד: supabase/functions/_shared/log-error.ts
 //
-// הקובץ של רות מהסקיל error-handling-doctrine, כמו שהוא.
+// הקובץ של רות מהסקיל error-handling-doctrine, עם שינוי אחד של הקורס (מהסקיל send-emails):
+// המפתח נלקח קודם מ-SUPABASE_SECRET_KEYS (המפתחות החדשים של Supabase), ואם אין, מ-SUPABASE_SERVICE_ROLE_KEY.
+// בפרויקטים חדשים יש לפעמים רק את החדשים.
 // רק אם במערכת יש פונקציות שרת ב-Supabase (התיקייה supabase/functions), או כשמוסיפים
 // את הדוח השבועי.
 //
@@ -35,10 +37,12 @@ export async function logFunctionError(params: LogFunctionErrorParams): Promise<
     const type = err instanceof Error ? err.name : null;
     const stack = err instanceof Error ? (err.stack ?? null) : null;
 
-    const supabase = createClient(
-      Deno.env.get("SUPABASE_URL")!,
-      Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!,
-    );
+    let key = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") ?? "";
+    try {
+      const k = JSON.parse(Deno.env.get("SUPABASE_SECRET_KEYS") ?? "{}")?.default;
+      if (typeof k === "string" && k) key = k;
+    } catch { /* אין מפתחות חדשים */ }
+    const supabase = createClient(Deno.env.get("SUPABASE_URL")!, key);
 
     await supabase.from("error_log").insert({
       source: params.source.slice(0, 200),

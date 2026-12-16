@@ -348,8 +348,8 @@ export async function logEvent(eventType: string, metadata: Record<string, unkno
 
 | מ-`assets` | אל | מה משנים |
 |---|---|---|
-| `log-error.edge.template.ts` | `supabase/functions/_shared/log-error.ts` | כלום (כבר שם משלב 6? משאירים) |
-| `email.edge.template.ts` | `supabase/functions/_shared/email.ts` | `SENDER_EMAIL` ו-`SENDER_NAME`, מ"מיילים מהמערכת.md" |
+| `log-error.edge.template.ts` | `supabase/functions/_shared/log-error.ts` | כלום (כבר שם משלב 6, או מהסקיל send-emails? משאירים) |
+| `email.edge.template.ts` | `supabase/functions/_shared/email.ts` | `SENDER_EMAIL` ו-`SENDER_NAME`, מ"מיילים מהמערכת.md". כבר שם מהסקיל send-emails? משאירים: זה אותו קובץ, ובו כבר השולח |
 | `cron-send-error-digest.template.ts` | `supabase/functions/cron-send-error-digest/index.ts` | `SYSTEM_NAME` |
 | `cron_setup_error_digest.template.sql` | `scripts/cron_setup_error_digest.sql` | כלום |
 
@@ -463,7 +463,7 @@ export async function logEvent(eventType: string, metadata: Record<string, unkno
 16. **שגיאות שנבלעות ופונקציות שרת:** אותו מנגנון, רק כשבדיקה 4 מוצאת אותם. במערכות של הקורס בדרך כלל אין.
 
 **הדוח השבועי (שלב רשות):**
-17. **שכבת המייל:** אצל רות `_shared/brevo.ts`. כאן `_shared/email.ts` עם אותם חמישה שמות, ל-Resend או ל-Brevo, לפי הסקיל email-service. הסקיל שלה אומר: בפרויקט עם ספק אחר מחליפים רק את הקריאות האלה. הדוח שלה רץ עם Brevo. הקריאה ל-Resend נכתבה כאן, לפי התיעוד של Resend.
+17. **שכבת המייל:** אצל רות `_shared/brevo.ts`. כאן `_shared/email.ts` עם אותם חמישה שמות, ל-Resend או ל-Brevo, לפי הסקיל email-service. הסקיל שלה אומר: בפרויקט עם ספק אחר מחליפים רק את הקריאות האלה. הדוח שלה רץ עם Brevo. הקריאה ל-Resend נכתבה כאן, לפי התיעוד של Resend. הקובץ זהה לזה של הסקיל send-emails (שם נוסף לו מצב בדיקה, וניקוי של כתובת נמען), כדי שאף אחד מהשניים לא ידרוס את השני. ו-`log-error.ts` קורא קודם את המפתחות החדשים של Supabase (`SUPABASE_SECRET_KEYS`), ואם אין, את הישן.
 18. **הנמען:** אצל רות כתובת קבועה בקוד. כאן `system_settings`, ובלעדיה בעלת העסק הראשונה הפעילה ברשימת המורשות, כי הריפו יכול להיות ציבורי.
 19. **מי רשאית להפעיל את הדוח ידנית:** אצל רות תפקיד `admin` בטבלת `users`. כאן `owner` ברשימת המורשות, לפי המייל.
 20. **`system_settings`:** אצל רות הטבלה כבר קיימת. כאן קובץ שיוצר אותה, עם המפתחות שלה, בלי מסך, ורק service_role ניגש אליה.
