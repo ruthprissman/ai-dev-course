@@ -7,8 +7,8 @@
 -- ai_runs       כל הרצה של הסוכן: מי הפעילה, איזה מודל, כמה צעדים, והסיכום. בלי המידע שנשלח למודל.
 -- ai_proposals  כל הצעה של הסוכן. מחכה (pending), עד שמי שהפעילה, או בעלת העסק, מאשרת או דוחה.
 --
--- הסוכן לא עושה כלום לבד: הוא רק מציע. הפעולה עצמה קורית במסך, אחרי "אישור", דרך הקוד הרגיל
--- של המערכת, עם ההרשאות של מי שאישרה. ואז decide_ai_proposal() מסמנת את ההצעה.
+-- הסוכן לא עושה כלום לבד: הוא רק מציע. ב"אישור" decide_ai_proposal() תופסת את ההצעה קודם,
+-- ורק אז הפעולה עצמה קורית במסך, דרך הקוד הרגיל של המערכת, עם ההרשאות של מי שאישרה.
 --
 -- מי רואה: מי שהפעילה רואה את ההרצות וההצעות שלה. בעלת העסק רואה הכול.
 -- מי כותבת: רק פונקציית השרת (service_role). מהדפדפן רק דרך decide_ai_proposal().
@@ -65,14 +65,18 @@ create policy ai_proposals_read on public.ai_proposals
   for select to authenticated
   using (created_by = (select auth.uid()) or (select public.has_role('owner')));
 
--- אישור או דחייה של הצעה: רק הצעה שמחכה, ורק מי שהפעילה או בעלת העסק, ורק מורשית פעילה.
-create or replace function public.decide_ai_proposal(p_id uuid, p_decision text)
-returns text
+-- אישור או דחייה של הצעה: רק מי שהפעילה או בעלת העסק, ורק מורשית פעילה.
+-- מחזירה true רק אם הקריאה הזו שינתה את ההצעה. לחיצה כפולה, או לשונית שנייה, מקבלות false,
+-- ולכן במסך "אישור" קודם תופס את ההצעה כאן, ורק אחרי true מריצים את הפעולה.
+-- 'pending': הפעולה נכשלה אחרי האישור? מחזירים להמתנה. רק מי שאישרה, ורק בעשר הדקות הראשונות.
+drop function if exists public.decide_ai_proposal(uuid, text);
+create function public.decide_ai_proposal(p_id uuid, p_decision text)
+returns boolean
 language plpgsql security definer set search_path = public as $$
 declare
   v_row public.ai_proposals%rowtype;
 begin
-  if p_decision not in ('approved', 'rejected') then
+  if p_decision not in ('approved', 'rejected', 'pending') then
     raise exception 'invalid decision' using errcode = '22023';
   end if;
   if not public.is_allowed() then
@@ -85,13 +89,26 @@ begin
   if v_row.created_by is distinct from auth.uid() and not public.has_role('owner') then
     raise exception 'not allowed' using errcode = '42501';
   end if;
+
+  if p_decision = 'pending' then
+    if v_row.status <> 'approved'
+       or v_row.decided_by is distinct from auth.uid()
+       or v_row.decided_at < now() - interval '10 minutes' then
+      return false;
+    end if;
+    update public.ai_proposals
+       set status = 'pending', decided_at = null, decided_by = null
+     where id = p_id;
+    return true;
+  end if;
+
   if v_row.status <> 'pending' then
-    return v_row.status;
+    return false;
   end if;
   update public.ai_proposals
      set status = p_decision, decided_at = now(), decided_by = auth.uid()
    where id = p_id;
-  return p_decision;
+  return true;
 end;
 $$;
 

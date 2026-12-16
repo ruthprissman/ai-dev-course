@@ -4,10 +4,12 @@
 //
 //   runAgent('<משימה>', טקסט?)   מפעיל את הסוכן. מחזיר סיכום והצעות, או משפט בעברית.
 //   decideProposal(id, 'approved' | 'rejected')
-//                                מסמן הצעה. מאשרים רק אחרי שהפעולה עצמה הצליחה במסך.
+//                                תופסת את ההצעה. true רק לקריאה הראשונה: לחיצה כפולה מקבלת false.
+//   undoApproval(id)             הפעולה נכשלה אחרי האישור? ההצעה חוזרת להמתנה.
 //
-// הסוכן לא עושה כלום לבד. ב"אישור" המסך מריץ את הפעולה בעצמו, דרך הקוד הרגיל של המערכת
-// (למשל הוספת משימה, או sendSystemEmail מהסקיל send-emails), ורק אם היא הצליחה, decideProposal.
+// הסוכן לא עושה כלום לבד. ב"אישור": קודם decideProposal(id, 'approved'). רק אם חזר true, המסך
+// מריץ את הפעולה בעצמו, דרך הקוד הרגיל של המערכת (למשל הוספת משימה, או sendSystemEmail מהסקיל
+// send-emails). הפעולה נכשלה? undoApproval(id), וההודעה הברורה.
 //
 // ⚠️ להתאים: הייבוא של קובץ החיבור ל-Supabase.
 
@@ -54,8 +56,14 @@ export async function runAgent(task: string, input?: string): Promise<AgentResul
   }
 }
 
-// מחזירה true רק אם ההצעה עכשיו במצב שביקשו. הצעה שכבר נדחתה לא תסומן כמאושרת.
+// true רק אם הקריאה הזו שינתה את ההצעה. false: מישהי כבר החליטה (לחיצה כפולה, לשונית שנייה).
 export async function decideProposal(id: string, decision: "approved" | "rejected"): Promise<boolean> {
   const { data, error } = await supabase.rpc("decide_ai_proposal", { p_id: id, p_decision: decision });
-  return !error && data === decision;
+  return !error && data === true;
+}
+
+// אחרי "אישור" שהפעולה שלו נכשלה: ההצעה חוזרת להמתנה. רק מי שאישרה, ורק בעשר הדקות הראשונות.
+export async function undoApproval(id: string): Promise<boolean> {
+  const { data, error } = await supabase.rpc("decide_ai_proposal", { p_id: id, p_decision: "pending" });
+  return !error && data === true;
 }

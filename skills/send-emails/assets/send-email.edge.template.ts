@@ -59,7 +59,6 @@ const KINDS: Record<string, Kind> = {
     roles: ["owner"],
     build: async (db, id) => {
       const { data, error } = await db.from("clients").select("full_name, email").eq("id", id).maybeSingle();
-      if (error?.code === "22P02") return null; // מזהה בצורה לא נכונה: כמו שורה שלא קיימת
       if (error) throw error;
       if (!data) return null;
       const name = String(data.full_name ?? "").trim();
@@ -169,7 +168,11 @@ Deno.serve(async (req) => {
     }
 
     // 5. בונה את המייל, עם ההרשאות שלה
-    const built = await k.build(userDb, rowId);
+    // מזהה בצורה לא נכונה (22P02, למשל טקסט במקום מספר) נחשב כמו שורה שלא קיימת.
+    const built = await k.build(userDb, rowId).catch((e) => {
+      if ((e as { code?: string } | null)?.code === "22P02") return null;
+      throw e;
+    });
     if (!built) return fail(404, "לא מצאנו את השורה. אולי היא נמחקה.");
     const to = cleanAddress(built.to);
     if (!isEmail(to)) return fail(422, "אין בשורה הזו כתובת מייל תקינה. תקני את המייל, ונסי שוב.");
