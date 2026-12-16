@@ -54,7 +54,8 @@ export async function runAgent(task: string, input?: string): Promise<AgentResul
   }
 }
 
+// מחזירה true רק אם ההצעה עכשיו במצב שביקשו. הצעה שכבר נדחתה לא תסומן כמאושרת.
 export async function decideProposal(id: string, decision: "approved" | "rejected"): Promise<boolean> {
-  const { error } = await supabase.rpc("decide_ai_proposal", { p_id: id, p_decision: decision });
-  return !error;
+  const { data, error } = await supabase.rpc("decide_ai_proposal", { p_id: id, p_decision: decision });
+  return !error && data === decision;
 }

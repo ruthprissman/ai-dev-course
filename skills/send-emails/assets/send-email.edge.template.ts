@@ -59,6 +59,7 @@ const KINDS: Record<string, Kind> = {
     roles: ["owner"],
     build: async (db, id) => {
       const { data, error } = await db.from("clients").select("full_name, email").eq("id", id).maybeSingle();
+      if (error?.code === "22P02") return null; // מזהה בצורה לא נכונה: כמו שורה שלא קיימת
       if (error) throw error;
       if (!data) return null;
       const name = String(data.full_name ?? "").trim();
