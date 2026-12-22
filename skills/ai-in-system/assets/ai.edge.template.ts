@@ -42,8 +42,26 @@ const APP_URL = "https://<הכתובת בייצור>";
 
 const isAsciiHeader = (v: string) => /^[\x20-\x7E]+$/.test(v) && !v.includes("<");
 
-/** סוג התקלה לפי קוד התשובה של השירות. */
-function failureKind(status: number): AiFailure {
+/** סוג התקלה: קודם לפי הסוג והקוד שהשירות כותב בשגיאה, ואם אין, לפי קוד התשובה.
+ *  חשוב בקרדיט: ב-OpenAI קרדיט שנגמר, או תקרה חודשית, חוזרים כ-429, כמו מגבלת קצב,
+ *  וב-Anthropic תקרה חודשית חוזרת כ-429 עם enforced_spend_limit_reached. */
+function failureKind(status: number, body = ""): AiFailure {
+  let type = "", code = "";
+  try {
+    const e = JSON.parse(body)?.error;
+    type = typeof e?.type === "string" ? e.type : "";
+    code = typeof e?.code === "string" ? e.code
+      : typeof e?.details?.error_code === "string" ? e.details.error_code : "";
+  } catch { /* לא JSON: לפי קוד התשובה */ }
+  const CREDIT_CODES = [
+    "credit_balance_exhausted", "organization_spend_limit_exceeded", "project_spend_limit_exceeded",
+    "api_key_spend_limit_exceeded", "organization_usage_limit_exceeded", "insufficient_quota",
+    "enforced_spend_limit_reached",
+  ];
+  if (type === "billing_error" || type === "insufficient_quota" || CREDIT_CODES.includes(code)) return "credit";
+  if (type === "authentication_error" || type === "permission_error") return "key";
+  if (type === "rate_limit_error") return "limit";
+  if (type === "overloaded_error" || type === "api_error") return "busy";
   return status === 401 || status === 403 ? "key"
     : status === 402 ? "credit"
     : status === 429 ? "limit"
@@ -83,7 +101,7 @@ async function chatAnthropic(cfg: AiConfig, messages: ChatMessage[], timeoutMs: 
     signal: AbortSignal.timeout(Math.max(1_000, timeoutMs)),
   });
   const body = await res.text().catch(() => "");
-  if (!res.ok) return { ok: false, kind: failureKind(res.status), detail: `${res.status}: ${body.slice(0, 500)}` };
+  if (!res.ok) return { ok: false, kind: failureKind(res.status, body), detail: `${res.status}: ${body.slice(0, 500)}` };
   let text = "";
   try {
     const j = JSON.parse(body);
@@ -128,7 +146,7 @@ export async function chat(cfg: AiConfig, messages: ChatMessage[], timeoutMs = 6
       signal: AbortSignal.timeout(Math.max(1_000, timeoutMs)),
     });
     const body = await res.text().catch(() => "");
-    if (!res.ok) return { ok: false, kind: failureKind(res.status), detail: `${res.status}: ${body.slice(0, 500)}` };
+    if (!res.ok) return { ok: false, kind: failureKind(res.status, body), detail: `${res.status}: ${body.slice(0, 500)}` };
     let text = "";
     try {
       const j = JSON.parse(body);
