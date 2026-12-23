@@ -136,7 +136,7 @@ async function functions() {
     const lines = code.replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '')
     const checked = CHECK.test(lines)
     const url = `${p.base}/functions/v1/${encodeURIComponent(f)}`
-    if (PUBLIC[f]) { out.note(`${f}: פתוחה בכוונה, כי מי שמשלמת לא נכנסת למערכת. נבדקת ב-check-outside.mjs payment.`); continue }
+    if (PUBLIC[f]) { out.note(`${f}: פתוחה בכוונה, כי מי שמשלמת לא נכנסת למערכת. ${f === 'pay-start' ? 'לא נקראה, כי היא פותחת דף תשלום אצל חברת הסליקה' : 'נבדקת ב-check-outside.mjs payment'}.`); continue }
 
     // נמען או תוכן שמגיעים מהמסך
     const fromBody = [...lines.matchAll(/body\??\.\s*(to|email|recipient|to_email|subject|html)\b|\{([^}]*)\}\s*=\s*\(?\(?await\s+req\.json/g)]
