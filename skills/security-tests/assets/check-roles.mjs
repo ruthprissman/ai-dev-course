@@ -53,7 +53,7 @@ const byDesign = new Set(['keep_alive:select', 'pay_products:select'])
 for (const x of String(args.public ?? '').split(',').map((v) => v.trim()).filter(Boolean)) byDesign.add(x)
 const openBuckets = new Set(String(args['public-bucket'] ?? '').split(',').map((v) => v.trim()).filter(Boolean))
 // טבלאות שרק השרת כותב בהן. error_log: כל מחוברת מוסיפה שורה, וזה בכוונה
-const serverTables = new Set(['system_logs', 'sent_emails', 'ai_runs', 'ai_proposals', 'encrypted_fields_log', 'payment_attempts', 'payment_notices', 'system_settings'])
+const serverTables = new Set(['system_logs', 'sent_emails', 'ai_runs', 'ai_proposals', 'ai_auto_rules', 'ai_auto_actions', 'ai_auto_log', 'encrypted_fields_log', 'payment_attempts', 'payment_notices', 'system_settings'])
 const fnByDesign = { log_event: 'כל אחד יכול להוסיף שורה ליומן האירועים. זה בכוונה, ואי אפשר לקרוא ממנו כך.' }
 
 // ---- 1. מי שלא אמורה לראות או לשנות כלום ----
