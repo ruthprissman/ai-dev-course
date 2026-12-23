@@ -129,7 +129,9 @@ begin
 
   -- פונקציות שרצות עם כל ההרשאות (security definer), ופתוחות: קוראים להן עם מזהה שלא קיים.
   -- פונקציה ששולחת בקשות החוצה לא נקראת.
-  for f in select p2.oid, p2.proname, p2.proargtypes, p2.prosrc,
+  -- פרמטר שהפונקציה מקבלת בו רק ערכים מרשימה (p_x not in ('a', 'b')) מקבל את הראשון ברשימה. אחרת היא
+  -- נעצרת על הערך, לפני שהיא בודקת מי קוראת, ואי אפשר לדעת אם היא חסומה.
+  for f in select p2.oid, p2.proname, p2.proargtypes, p2.proargnames, p2.prosrc,
                   has_function_privilege('anon', p2.oid, 'EXECUTE') as a, has_function_privilege('authenticated', p2.oid, 'EXECUTE') as u
            from pg_proc p2 where p2.pronamespace = 'public'::regnamespace and p2.prokind = 'f' and p2.prosecdef
              and p2.prorettype <> 'trigger'::regtype and p2.prosrc !~* '(net\.http|extensions\.http|http_(get|post|request)|dblink)'
@@ -137,11 +139,12 @@ begin
     select coalesce(string_agg(case
         when ty in ('bigint', 'integer', 'smallint', 'numeric') then '(-1)::' || ty
         when ty = 'uuid' then '''00000000-0000-0000-0000-000000000000''::uuid'
-        when ty in ('text', 'character varying') then '''security-check''::text'
+        when ty in ('text', 'character varying') then quote_literal(coalesce(
+          case when nm ~ '^\w+$' then substring(f.prosrc from '(?i)\m' || nm || '\M\s+(?:not\s+)?in\s*\(\s*''([^'']+)''') end, 'security-check')) || '::text'
         when ty in ('jsonb', 'json') then '''{}''::' || ty
         when ty = 'boolean' then 'false'
         else 'null::' || ty end, ', ' order by o), '') into v_args
-      from (select format_type(u.t, null) as ty, u.o from unnest(f.proargtypes) with ordinality u(t, o)) s;
+      from (select format_type(u.t, null) as ty, f.proargnames[u.o] as nm, u.o from unnest(f.proargtypes) with ordinality u(t, o)) s;
     for p in select value from jsonb_array_elements(people) loop
       continue when p->>'who' not in ('anon', 'stranger', 'switched_off');
       continue when p->>'who' = 'anon' and not f.a;

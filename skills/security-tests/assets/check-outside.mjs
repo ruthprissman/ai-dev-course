@@ -196,6 +196,11 @@ async function deployed() {
 async function payment() {
   const out = report(p, 'מבחוץ: תשלום מזויף')
   if (!localFunctions().includes('pay-notify')) stop('אין במערכת pay-notify. אין מה לבדוק כאן.')
+  // הטבלה payment_notices ומפתח ההודעות קיימים רק בדרך 2 של payments, ו-pay-check רק בדרך 1
+  const has = await sql(p, `select to_regclass('public.payment_notices') is not null as notices`)
+  if (!has.ok) stop(sqlFailed(has))
+  const notices = has.rows[0].notices === true
+  const page = localFunctions().includes('pay-check')
   const mark = `${MARKER}${crypto.randomBytes(4).toString('hex')}`
   const made = await sql(p, `insert into public.payments (description, amount) values ('${mark}', 1) returning id, token`)
   if (!made.ok) stop(sqlFailed(made))
@@ -205,24 +210,29 @@ async function payment() {
     const fake = { status: '1', paid: 'true', success: '1', ResponseCode: '0', DealResponse: '0', ValidPayment: 'true', transactionId: mark, amount: '1', sum: '1', description: mark }
     const form = { 'Content-Type': 'application/x-www-form-urlencoded' }
     const a = await request(p, `${p.base}/functions/v1/pay-notify?t=${row.token}`, { method: 'POST', headers: form, body: new URLSearchParams(fake) })
-    const b = await request(p, `${p.base}/functions/v1/pay-check`, { method: 'POST', headers: jsonHeaders, body: JSON.stringify({ token: row.token, verify: true, hints: fake }) })
-    const c = await request(p, `${p.base}/functions/v1/pay-notify?k=security-check-wrong-key`, { method: 'POST', headers: form, body: new URLSearchParams(fake) })
-    const d = await request(p, `${p.base}/functions/v1/pay-check`, { method: 'POST', headers: jsonHeaders, body: JSON.stringify({ token: '0'.repeat(64) }) })
-    const after = await sql(p, `select status, paid_at is not null as paid, (select count(*) from public.payment_notices n where n::text like '%${mark}%') as notices from public.payments where id = ${Number(row.id)}`)
+    const b = page && await request(p, `${p.base}/functions/v1/pay-check`, { method: 'POST', headers: jsonHeaders, body: JSON.stringify({ token: row.token, verify: true, hints: fake }) })
+    const c = notices && await request(p, `${p.base}/functions/v1/pay-notify?k=security-check-wrong-key`, { method: 'POST', headers: form, body: new URLSearchParams(fake) })
+    const d = page && await request(p, `${p.base}/functions/v1/pay-check`, { method: 'POST', headers: jsonHeaders, body: JSON.stringify({ token: '0'.repeat(64) }) })
+    const after = await sql(p, `select status, paid_at is not null as paid, ${notices ? `(select count(*) from public.payment_notices n where n::text like '%${mark}%')` : '0'} as notices from public.payments where id = ${Number(row.id)}`)
     const x = after.rows?.[0]
-    if (!x) stop('לא הצלחתי לקרוא את שורת הסימון אחרי הבדיקה.')
+    const codes = [a, b].filter(Boolean).map((r) => r.status)
+    // בלי stop מכאן ועד הסוף: הוא היה יוצא לפני ה-finally, ומשאיר את שורת הסימון במערכת
+    if (!x) return out.silent('לא הצלחתי לקרוא את שורת הסימון אחרי הבדיקה. התשלום לא נבדק, ומריצים שוב.')
     if (x.status === 'paid' || x.paid) out.find('קריטי', 'fake-payment', 'לשלוח הודעה מזויפת "התשלום הצליח"', 'הבקשה נשארת פתוחה', 'הבקשה סומנה כשולמה', 'supabase/functions/pay-notify')
-    else if ([a, b].some(noAnswer)) out.silent(`הודעה מזויפת "התשלום הצליח": הבקשה נשארה ${x.status}, אבל הפונקציות ענו בשגיאה (${a.status}, ${b.status}). צריך לבדוק שוב.`)
-    else out.pass('fake-payment', `הודעה מזויפת "התשלום הצליח", ובדיקה עם נתונים מזויפים: הבקשה נשארה ${x.status} (${a.status}, ${b.status})`)
-    if (Number(x.notices) > 0) out.find('גבוה', 'fake-notice', 'לשלוח הודעת תשלום עם מפתח שגוי', 'לא נרשמת', 'נרשמה, ומחכה לאישור שלה כאילו היא אמיתית', 'PAY_NOTICE_KEY')
-    else if (noAnswer(c)) out.silent(`הודעה עם מפתח שגוי: הפונקציה ענתה בשגיאה (${c.status}). צריך לבדוק שוב.`)
+    else if (codes.some((s) => s !== 200)) out.silent(`הודעה מזויפת "התשלום הצליח": הבקשה נשארה ${x.status}, אבל הפונקציות לא טיפלו בה (${codes.join(', ')}). 404: עוד לא הועלו. 500: בדרך כלל חסרים המפתחות של חברת הסליקה. צריך לבדוק שוב.`)
+    else out.pass('fake-payment', `הודעה מזויפת "התשלום הצליח", ובדיקה עם נתונים מזויפים: הבקשה נשארה ${x.status} (${codes.join(', ')})`)
+    if (!notices) out.note('הודעות מדף בלוח של חברת הסליקה (דרך 2): אין במערכת הזו, ולכן אין מה לבדוק.')
+    else if (Number(x.notices) > 0) out.find('גבוה', 'fake-notice', 'לשלוח הודעת תשלום עם מפתח שגוי', 'לא נרשמת', 'נרשמה, ומחכה לאישור שלה כאילו היא אמיתית', 'PAY_NOTICE_KEY')
+    else if (c.status !== 200) out.silent(`הודעה עם מפתח שגוי: הפונקציה לא טיפלה בה (${c.status}). צריך לבדוק שוב.`)
     else out.pass('fake-notice', `הודעה עם מפתח שגוי לא נרשמה (${c.status})`)
-    if (d.status === 404) out.pass('payment-token', 'קישור תשלום שהמצאתי: לא נמצא (404)')
+    if (!page) out.note('קישור תשלום של המערכת (דרך 1): אין במערכת הזו, ולכן אין מה לבדוק.')
+    else if (b.status !== 200) out.silent('קישור תשלום שהמצאתי: לא נבדק, כי גם הקישור האמיתי לא נענה.')
+    else if (d.status === 404) out.pass('payment-token', 'קישור תשלום שהמצאתי: לא נמצא (404)')
     else if (noAnswer(d)) out.silent(`קישור תשלום שהמצאתי: הפונקציה לא ענתה (${d.status}). צריך לבדוק שוב.`)
     else out.find('בינוני', 'payment-token', 'לפתוח קישור תשלום שהמצאתי', '404', `${d.status}`, 'supabase/functions/pay-check')
     out.note('ביומן האירועים נשארו שורות על ההודעות המזויפות האלה. זה היומן, והוא לא נמחק.')
   } finally {
-    await sql(p, `delete from public.payment_notices n where n::text like '%${mark}%' returning id`)
+    if (notices) await sql(p, `delete from public.payment_notices n where n::text like '%${mark}%' returning id`)
     const gone = await sql(p, `delete from public.payments where id = ${Number(row.id)} and description = '${mark}' returning id`)
     out.note(gone.rows?.length === 1 ? 'שורת הסימון נמחקה.' : `שורת הסימון לא נמחקה (${mark}). מריצים cleanup.mjs.`)
     out.print()
