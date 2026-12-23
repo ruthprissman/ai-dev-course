@@ -32,7 +32,7 @@ create table if not exists public.sent_emails (
 comment on table  public.sent_emails            is 'כל מייל שהמערכת שלחה או ניסתה לשלוח. בלי תוכן המייל.';
 comment on column public.sent_emails.kind       is 'סוג המייל, מהרשימה הסגורה בפונקציה send-email';
 comment on column public.sent_emails.row_id     is 'המזהה של השורה שהמייל עליה, למשל הלקוחה';
-comment on column public.sent_emails.to_email   is 'הנמען האמיתי. במצב בדיקה המייל עצמו הלך לבעלת חשבון Resend';
+comment on column public.sent_emails.to_email   is 'הנמען האמיתי. במצב בדיקה המייל עצמו הלך אל EMAIL_TEST_TO';
 comment on column public.sent_emails.error      is 'תיאור קצר של הכישלון. הפרטים המלאים ביומן השגיאות';
 
 create index if not exists sent_emails_created_at_idx on public.sent_emails (created_at desc);
