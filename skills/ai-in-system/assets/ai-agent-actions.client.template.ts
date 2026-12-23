@@ -15,6 +15,9 @@
 // רק פעולה עם undo יכולה להתבצע לבד, וגם זה רק אחרי שהמסד מרשה (claim_ai_auto).
 // לפני שכותבים undo בודקים את הפונקציה של המערכת: היא שולחת מייל? קוראת לשירות אחר? יש על הטבלה
 // טריגר שעושה את זה? אז הפעולה יוצאת מהמערכת, והיא oneWay, גם אם את השורה עצמה אפשר להחזיר.
+//
+// data מגיע מהדפדפן של מי שביצעה, ובעלת העסק יכולה לבטל פעולה של מישהי אחרת. לכן undo לא סומכת על
+// המזהה לבדו: היא מוודאת גם מול args (שם הערכים עברו את הבדיקה בשרת) שזו השורה של ההצעה הזו.
 
 import { addTask, changeClientStatus, removeNewTask } from "../api";
 import { sendSystemEmail } from "./send-email";
@@ -42,7 +45,7 @@ export class ActionError extends Error {}
 
 /** ⚠️ להתאים: הפעולות, באותם שמות כמו ב-ACTIONS. הדוגמה: מערכת עם לקוחות ומשימות. */
 export const AGENT_ACTIONS: Record<string, AgentAction> = {
-  // הוספה. הביטול מוחק רק את השורה שהפעולה הזו הוסיפה, ורק אם עוד לא נגעו בה.
+  // הוספה. הביטול מוחק רק את השורה שהפעולה הזו הוסיפה, אצל אותה לקוחה, ורק אם עוד לא נגעו בה.
   create_task: {
     label: "משימה חדשה",
     run: async (a) => {
@@ -53,7 +56,7 @@ export const AGENT_ACTIONS: Record<string, AgentAction> = {
       });
       return { task_id: id };
     },
-    undo: async (_a, d) => await removeNewTask(String(d.task_id)),
+    undo: async (a, d) => await removeNewTask(String(d.task_id), { onlyIfClient: String(a.client_id) }),
   },
   // שינוי ערך. הביטול מחזיר את הערך הקודם, רק אם הערך עכשיו הוא זה שהפעולה כתבה.
   change_status: {
