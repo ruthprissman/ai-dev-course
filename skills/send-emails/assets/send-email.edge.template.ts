@@ -23,7 +23,7 @@
 // ⚠️ להתאים: ALLOWED_ORIGINS, ו-KINDS (הסוג שבחרה, מי מותר לה, והתוכן).
 
 import { createClient } from "jsr:@supabase/supabase-js@2";
-import { cleanAddress, emailShell, esc, isEmail, loadEmailConfig, sendEmail, TEST_MODE } from "../_shared/email.ts";
+import { cleanAddress, emailShell, esc, isEmail, loadEmailConfig, sendEmail, sendFailMessage, TEST_MODE } from "../_shared/email.ts";
 import { logFunctionError } from "../_shared/log-error.ts";
 
 const FUNCTION_NAME = "send-email";
@@ -195,7 +195,7 @@ Deno.serve(async (req) => {
     }
     if (!sent.ok) {
       await logFunctionError({ source: FUNCTION_NAME, error: new Error(sent.error ?? "send failed"), userId, context: { kind, rowId } });
-      return fail(502, "לא הצלחנו לשלוח את המייל. נסי שוב בעוד כמה דקות.");
+      return fail(502, sendFailMessage(sent.error));
     }
 
     // 7. הצליח
